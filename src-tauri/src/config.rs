@@ -63,10 +63,14 @@ pub struct LaunchSettings {
     #[serde(default)]
     pub ray_tracing_mode: String,
     /// Starts in fullscreen (`VICTORY_FULLSCREEN=1`). Kept in sync with `display_mode` for
-    /// backwards compatibility with saved configs (`true` when `display_mode != "windowed"`).
+    /// backwards compatibility with saved configs (`true` for `"borderless"` and `"fullscreen"`,
+    /// the modes that cover the monitor; `false` for `"windowed"` and `"borderless-windowed"`).
     pub fullscreen: bool,
-    /// Display mode (`""` = infer from legacy `fullscreen`, `"windowed"`, `"borderless"`, or
-    /// `"fullscreen"`). On MiniXS `v2.2.0+` (PR #613), emits `--set LARP_DISPLAY_MODE=<mode>`.
+    /// Display mode (`""` = infer from legacy `fullscreen`, `"windowed"`, `"borderless-windowed"`,
+    /// `"borderless"`, or `"fullscreen"`). On MiniXS `v2.2.0+` (PR #613), emits
+    /// `--set LARP_DISPLAY_MODE=<mode>`. `"borderless-windowed"` (a frameless window at the
+    /// picture's own resolution) only exists in newer MiniXS builds; older ones ignore the value
+    /// and start windowed.
     #[serde(default)]
     pub display_mode: String,
     /// Enables HDR10 swapchain output on HDR displays (`LARP_HDR=1`, MiniXS v2.0+).
@@ -203,6 +207,7 @@ fn default_true() -> bool {
 pub fn effective_display_mode(settings: &LaunchSettings) -> &'static str {
     match settings.display_mode.trim().to_ascii_lowercase().as_str() {
         "windowed" => "windowed",
+        "borderless-windowed" | "borderless_windowed" => "borderless-windowed",
         "borderless" => "borderless",
         "fullscreen" => "fullscreen",
         _ => {
@@ -2382,6 +2387,9 @@ pub fn apply_f10_sync_changes(
                 let mapped = match v.as_str() {
                     "fullscreen" => Some(("fullscreen", true)),
                     "borderless" => Some(("borderless", true)),
+                    "borderless-windowed" | "borderless_windowed" => {
+                        Some(("borderless-windowed", false))
+                    }
                     "windowed" => Some(("windowed", false)),
                     _ => None,
                 };
@@ -3961,6 +3969,13 @@ pub fn build_play_args_for_build_version(
             push_set(&mut args, "FULLSCREEN", "1");
             if is_v2_build && !has_extra_var_key(settings, "LARP_DISPLAY_MODE") {
                 push_larp(&mut args, "DISPLAY_MODE", "borderless");
+            }
+        }
+        "borderless-windowed" => {
+            // No `FULLSCREEN=1`: that would make MiniXS builds without this mode cover the
+            // monitor. Those builds ignore the unknown `LARP_DISPLAY_MODE` and start windowed.
+            if is_v2_build && !has_extra_var_key(settings, "LARP_DISPLAY_MODE") {
+                push_larp(&mut args, "DISPLAY_MODE", "borderless-windowed");
             }
         }
         _ => {
@@ -6712,6 +6727,77 @@ mod tests {
         assert!(keys.contains(&"cpu_cores".to_owned()));
         assert!(keys.contains(&"cpu_cores_bg".to_owned()));
         assert!(keys.contains(&"lds_meet_all".to_owned()));
+    }
+
+    #[test]
+    fn borderless_windowed_is_sent_as_its_own_mode() {
+        let mut s = LaunchSettings::default();
+        s.display_mode = "borderless-windowed".to_owned();
+        s.fullscreen = false;
+        assert_eq!(effective_display_mode(&s), "borderless-windowed");
+
+        for version in ["v2.2.0-rc.7", "local", "v2.1.3-rc.1"] {
+            let args = build_play_args_for_build_version(
+                Path::new(r"C:\Game"),
+                &s,
+                "VICTORY_",
+                true,
+                Some(version),
+            );
+            assert!(
+                args.windows(2)
+                    .any(|w| w == ["--set", "LARP_DISPLAY_MODE=borderless-windowed"]),
+                "{version}: {args:?}"
+            );
+            assert!(
+                !args.iter().any(|a| a.starts_with("LARP_DISPLAY_MODE=borderless")
+                    && a != "LARP_DISPLAY_MODE=borderless-windowed"),
+                "{version}: {args:?}"
+            );
+            // FULLSCREEN=1 would make builds without this mode cover the monitor instead.
+            assert!(
+                !args.iter().any(|a| a.ends_with("FULLSCREEN=1")),
+                "{version}: {args:?}"
+            );
+        }
+
+        // A user-set LARP_DISPLAY_MODE extra var still wins.
+        let mut with_extra = s.clone();
+        with_extra.extra_vars.push(EnvOverride {
+            key: "LARP_DISPLAY_MODE".to_owned(),
+            value: "windowed".to_owned(),
+            enabled: true,
+        });
+        let extra_args = build_play_args_for_build_version(
+            Path::new(r"C:\Game"),
+            &with_extra,
+            "VICTORY_",
+            true,
+            Some("local"),
+        );
+        assert!(!extra_args
+            .iter()
+            .any(|a| a == "LARP_DISPLAY_MODE=borderless-windowed"));
+
+        // Pre-v2 builds don't read LARP_DISPLAY_MODE at all.
+        let v1 = build_play_args_for_build_version(
+            Path::new(r"C:\Game"),
+            &s,
+            "VICTORY_",
+            false,
+            None,
+        );
+        assert!(!v1.iter().any(|a| a.starts_with("LARP_DISPLAY_MODE=")));
+
+        // F10 sync: MiniXS writes `borderless-windowed` back.
+        let mut synced = LaunchSettings::default();
+        synced.fullscreen = true;
+        let mut changes = BTreeMap::new();
+        changes.insert("display_mode".to_owned(), "borderless-windowed".to_owned());
+        let keys = apply_f10_sync_changes(&mut synced, &changes);
+        assert_eq!(synced.display_mode, "borderless-windowed");
+        assert!(!synced.fullscreen);
+        assert!(keys.contains(&"display_mode".to_owned()));
     }
 
     #[test]

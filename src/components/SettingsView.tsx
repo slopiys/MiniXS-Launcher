@@ -20,6 +20,7 @@ import {
 } from "../utils/outputPreset";
 
 import type {
+  DisplayMode,
   EnvOverride,
   HardwareInfo,
   HardwareRecommendation,
@@ -467,9 +468,16 @@ export function SettingsView({
   const supportsV213 = isV2Build && versionSupportsV213Features(activeBuildVersion);
   const supportsV220 = isV2Build && versionSupportsV220Features(activeBuildVersion);
   const supportsF10Sync = isV2Build && versionSupportsF10TwoWaySync(activeBuildVersion);
-  const effectiveDisplayMode: "windowed" | "borderless" | "fullscreen" = (() => {
-    const raw = (settings.display_mode ?? "").trim().toLowerCase();
-    if (raw === "windowed" || raw === "borderless" || raw === "fullscreen") return raw;
+  const effectiveDisplayMode: DisplayMode = (() => {
+    const raw = (settings.display_mode ?? "").trim().toLowerCase().replace("_", "-");
+    if (
+      raw === "windowed" ||
+      raw === "borderless-windowed" ||
+      raw === "borderless" ||
+      raw === "fullscreen"
+    ) {
+      return raw;
+    }
     return settings.fullscreen ? "borderless" : "windowed";
   })();
 
@@ -588,6 +596,8 @@ export function SettingsView({
             ? `--set ${prefix}FULLSCREEN=1 --set LARP_DISPLAY_MODE=borderless`
             : `--set ${prefix}FULLSCREEN=1`
         );
+      } else if (effectiveDisplayMode === "borderless-windowed") {
+        if (isV2Build) parts.push("--set LARP_DISPLAY_MODE=borderless-windowed");
       } else if (supportsV220 && (settings.display_mode ?? "").toLowerCase() === "windowed") {
         parts.push("--set LARP_DISPLAY_MODE=windowed");
       }
@@ -702,6 +712,10 @@ export function SettingsView({
           ? `--set ${prefix}FULLSCREEN=1 --set LARP_DISPLAY_MODE=borderless`
           : `--set ${prefix}FULLSCREEN=1`
       );
+    } else if (effectiveDisplayMode === "borderless-windowed") {
+      if (isV2Build && !hasActiveExtraVar("LARP_DISPLAY_MODE")) {
+        parts.push("--set LARP_DISPLAY_MODE=borderless-windowed");
+      }
     } else if (
       supportsV220 &&
       (settings.display_mode ?? "").toLowerCase() === "windowed" &&
@@ -1711,7 +1725,7 @@ export function SettingsView({
                 {isPortWatchLab
                   ? "Unlocked on PortWatch Lab presets — use Windowed on 21:9 / 32:9 ultrawide monitors to avoid 16:9 stretching."
                   : supportsV220
-                  ? "Choose Windowed, Borderless Windowed, or Fullscreen (LARP_DISPLAY_MODE, syncs with F10)."
+                  ? "Choose Windowed, Borderless Windowed (frameless, 1:1 at the output resolution), Borderless Fullscreen, or Fullscreen (LARP_DISPLAY_MODE, syncs with F10)."
                   : "Windowed or Borderless Fullscreen (true Fullscreen vs Borderless activates on MiniXS v2.2.0+)."}
               </span>
               {effectiveDisplayMode === "windowed" &&
@@ -1728,15 +1742,19 @@ export function SettingsView({
               className="select"
               value={effectiveDisplayMode}
               onChange={(e) => {
-                const mode = e.target.value as "windowed" | "borderless" | "fullscreen";
+                const mode = e.target.value as DisplayMode;
                 patch({
                   display_mode: mode,
-                  fullscreen: mode !== "windowed",
+                  // Only the modes that cover the monitor count as legacy `fullscreen`.
+                  fullscreen: mode === "borderless" || mode === "fullscreen",
                 });
               }}
             >
               <option value="windowed">Windowed</option>
-              <option value="borderless">Borderless Windowed</option>
+              {(supportsV220 || effectiveDisplayMode === "borderless-windowed") && (
+                <option value="borderless-windowed">Borderless Windowed</option>
+              )}
+              <option value="borderless">Borderless Fullscreen</option>
               <option value="fullscreen">
                 {supportsV220 ? "Fullscreen" : "Fullscreen (Borderless on <v2.2.0)"}
               </option>

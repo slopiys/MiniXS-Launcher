@@ -36,6 +36,10 @@ export interface EnvOverride {
   enabled: boolean;
 }
 
+/** `LARP_DISPLAY_MODE` values the launcher can send. `borderless-windowed` is a frameless window
+ * at the picture's own resolution; MiniXS builds without it ignore it and start windowed. */
+export type DisplayMode = "windowed" | "borderless-windowed" | "borderless" | "fullscreen";
+
 export interface LaunchSettings {
   console_profile: "series-s" | "series-x" | string;
   resolution: "1440" | "1080to1440" | "4k" | string;
@@ -61,7 +65,7 @@ export interface LaunchSettings {
   ray_tracing: boolean;
   ray_tracing_mode?: "off" | "sw" | "hw" | string;
   fullscreen: boolean;
-  display_mode?: "windowed" | "borderless" | "fullscreen" | string;
+  display_mode?: DisplayMode | string;
   hdr?: boolean;
   hdr_hud_nits?: number | null;
   cpu_cores?: "auto" | "ccd0" | "all" | string;
