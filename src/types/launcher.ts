@@ -37,8 +37,9 @@ export interface EnvOverride {
 }
 
 /** `LARP_DISPLAY_MODE` values the launcher can send. `borderless-windowed` is a frameless window
- * at the picture's own resolution; MiniXS builds without it ignore it and start windowed. */
-export type DisplayMode = "windowed" | "borderless-windowed" | "borderless" | "fullscreen";
+ * at the picture's own resolution; MiniXS builds without it ignore it and start windowed. A saved
+ * `fullscreen` from older launcher versions reads as `borderless` (MiniXS treats them the same). */
+export type DisplayMode = "windowed" | "borderless-windowed" | "borderless";
 
 export interface LaunchSettings {
   console_profile: "series-s" | "series-x" | string;

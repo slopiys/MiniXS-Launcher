@@ -63,12 +63,14 @@ pub struct LaunchSettings {
     #[serde(default)]
     pub ray_tracing_mode: String,
     /// Starts in fullscreen (`VICTORY_FULLSCREEN=1`). Kept in sync with `display_mode` for
-    /// backwards compatibility with saved configs (`true` for `"borderless"` and `"fullscreen"`,
-    /// the modes that cover the monitor; `false` for `"windowed"` and `"borderless-windowed"`).
+    /// backwards compatibility with saved configs (`true` for `"borderless"`, the mode that covers
+    /// the monitor; `false` for `"windowed"` and `"borderless-windowed"`).
     pub fullscreen: bool,
     /// Display mode (`""` = infer from legacy `fullscreen`, `"windowed"`, `"borderless-windowed"`,
-    /// `"borderless"`, or `"fullscreen"`). On MiniXS `v2.2.0+` (PR #613), emits
-    /// `--set LARP_DISPLAY_MODE=<mode>`. `"borderless-windowed"` (a frameless window at the
+    /// or `"borderless"`). Emits `--set LARP_DISPLAY_MODE=<mode>` on v2 builds. A saved
+    /// `"fullscreen"` (from older launcher versions) is read as `"borderless"`: MiniXS has no
+    /// exclusive fullscreen, and treats `LARP_DISPLAY_MODE=fullscreen` exactly like `borderless`.
+    /// `"borderless-windowed"` (a frameless window at the
     /// picture's own resolution) only exists in newer MiniXS builds; older ones ignore the value
     /// and start windowed.
     #[serde(default)]
@@ -208,8 +210,8 @@ pub fn effective_display_mode(settings: &LaunchSettings) -> &'static str {
     match settings.display_mode.trim().to_ascii_lowercase().as_str() {
         "windowed" => "windowed",
         "borderless-windowed" | "borderless_windowed" => "borderless-windowed",
-        "borderless" => "borderless",
-        "fullscreen" => "fullscreen",
+        // MiniXS has no exclusive fullscreen; `fullscreen` is the same as `borderless` there.
+        "borderless" | "fullscreen" => "borderless",
         _ => {
             if settings.fullscreen {
                 "borderless"
@@ -1206,8 +1208,7 @@ pub fn is_minixs_v2_1_3_or_newer(version: Option<&str>) -> bool {
 
 /// Returns `true` when `version` is MiniXS `v2.2.0` or newer (including `v2.2.0-rc.*`,
 /// local/source builds, or `None` when no tag is pinned).
-/// MiniXS v2.2.0-rc.1+ adds distinct `LARP_DISPLAY_MODE=fullscreen|borderless|windowed` and
-/// `LARP_LDS_MEET_ALL`.
+/// Gates `LARP_LDS_MEET_ALL` and an explicit `LARP_DISPLAY_MODE=windowed`.
 pub fn is_minixs_v2_2_0_or_newer(version: Option<&str>) -> bool {
     is_minixs_semver_at_least(version, (2, 2, 0))
 }
@@ -2392,8 +2393,7 @@ pub fn apply_f10_sync_changes(
             }
             "display_mode" => {
                 let mapped = match v.as_str() {
-                    "fullscreen" => Some(("fullscreen", true)),
-                    "borderless" => Some(("borderless", true)),
+                    "borderless" | "fullscreen" => Some(("borderless", true)),
                     "borderless-windowed" | "borderless_windowed" => {
                         Some(("borderless-windowed", false))
                     }
@@ -3958,20 +3958,6 @@ pub fn build_play_args_for_build_version(
     }
 
     match effective_display_mode(settings) {
-        "fullscreen" => {
-            push_set(&mut args, "FULLSCREEN", "1");
-            if is_v2_build && !has_extra_var_key(settings, "LARP_DISPLAY_MODE") {
-                push_larp(
-                    &mut args,
-                    "DISPLAY_MODE",
-                    if supports_v220 {
-                        "fullscreen"
-                    } else {
-                        "borderless"
-                    },
-                );
-            }
-        }
         "borderless" => {
             push_set(&mut args, "FULLSCREEN", "1");
             if is_v2_build && !has_extra_var_key(settings, "LARP_DISPLAY_MODE") {
@@ -6685,7 +6671,8 @@ mod tests {
             .any(|w| w == ["--set", "LARP_HDR_HUD_NITS=250"]));
         assert!(!args_213.iter().any(|a| a.starts_with("LARP_LDS_MEET_ALL=")));
 
-        // On v2.2.0-rc.1: explicit fullscreen + LDS_MEET_ALL emit
+        // On v2.2.0-rc.1: a saved `fullscreen` is sent as borderless (MiniXS treats them the
+        // same), and LDS_MEET_ALL emits
         let args_220 = build_play_args_for_build_version(
             Path::new(r"C:\Game"),
             &s,
@@ -6695,7 +6682,8 @@ mod tests {
         );
         assert!(args_220
             .windows(2)
-            .any(|w| w == ["--set", "LARP_DISPLAY_MODE=fullscreen"]));
+            .any(|w| w == ["--set", "LARP_DISPLAY_MODE=borderless"]));
+        assert!(!args_220.iter().any(|a| a == "LARP_DISPLAY_MODE=fullscreen"));
         assert!(args_220
             .windows(2)
             .any(|w| w == ["--set", "LARP_LDS_MEET_ALL=1"]));
@@ -6723,7 +6711,7 @@ mod tests {
         changes.insert("cores_bg".to_owned(), "0".to_owned());
         changes.insert("lds_meet_all".to_owned(), "1".to_owned());
         let keys = apply_f10_sync_changes(&mut synced, &changes);
-        assert_eq!(synced.display_mode, "fullscreen");
+        assert_eq!(synced.display_mode, "borderless");
         assert!(synced.fullscreen);
         assert_eq!(synced.hdr_hud_nits, Some(300));
         assert_eq!(synced.cpu_cores, "all");
@@ -6764,7 +6752,7 @@ mod tests {
         );
         assert!(args
             .windows(2)
-            .any(|w| w == ["--set", "LARP_DISPLAY_MODE=fullscreen"]));
+            .any(|w| w == ["--set", "LARP_DISPLAY_MODE=borderless"]));
         assert!(args
             .windows(2)
             .any(|w| w == ["--set", "LARP_LDS_MEET_ALL=1"]));

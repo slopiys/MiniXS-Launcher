@@ -471,14 +471,9 @@ export function SettingsView({
   const supportsF10Sync = isV2Build && versionSupportsF10TwoWaySync(activeBuildVersion);
   const effectiveDisplayMode: DisplayMode = (() => {
     const raw = (settings.display_mode ?? "").trim().toLowerCase().replace("_", "-");
-    if (
-      raw === "windowed" ||
-      raw === "borderless-windowed" ||
-      raw === "borderless" ||
-      raw === "fullscreen"
-    ) {
-      return raw;
-    }
+    if (raw === "windowed" || raw === "borderless-windowed" || raw === "borderless") return raw;
+    // Saved by older launcher versions. MiniXS has no exclusive fullscreen; it is borderless.
+    if (raw === "fullscreen") return "borderless";
     return settings.fullscreen ? "borderless" : "windowed";
   })();
 
@@ -585,13 +580,7 @@ export function SettingsView({
       } else {
         parts.push(isV2Build ? `--set ${prefix}HW_RT=0 --set LARP_HW_RT=0` : `--set ${prefix}HW_RT=0`);
       }
-      if (effectiveDisplayMode === "fullscreen") {
-        parts.push(
-          isV2Build
-            ? `--set ${prefix}FULLSCREEN=1 --set LARP_DISPLAY_MODE=${supportsV220 ? "fullscreen" : "borderless"}`
-            : `--set ${prefix}FULLSCREEN=1`
-        );
-      } else if (effectiveDisplayMode === "borderless") {
+      if (effectiveDisplayMode === "borderless") {
         parts.push(
           isV2Build
             ? `--set ${prefix}FULLSCREEN=1 --set LARP_DISPLAY_MODE=borderless`
@@ -701,13 +690,7 @@ export function SettingsView({
     } else {
       parts.push(isV2Build ? `--set ${prefix}HW_RT=0 --set LARP_HW_RT=0` : `--set ${prefix}HW_RT=0`);
     }
-    if (effectiveDisplayMode === "fullscreen") {
-      parts.push(
-        isV2Build && !hasActiveExtraVar("LARP_DISPLAY_MODE")
-          ? `--set ${prefix}FULLSCREEN=1 --set LARP_DISPLAY_MODE=${supportsV220 ? "fullscreen" : "borderless"}`
-          : `--set ${prefix}FULLSCREEN=1`
-      );
-    } else if (effectiveDisplayMode === "borderless") {
+    if (effectiveDisplayMode === "borderless") {
       parts.push(
         isV2Build && !hasActiveExtraVar("LARP_DISPLAY_MODE")
           ? `--set ${prefix}FULLSCREEN=1 --set LARP_DISPLAY_MODE=borderless`
@@ -1713,23 +1696,15 @@ export function SettingsView({
         <div className="flat-list">
           <div className="flat-row">
             <div className="flat-row-main">
-              <span
-                className="flat-row-title"
-                style={{ display: "inline-flex", alignItems: "center", gap: 7 }}
-              >
-                <span>Display Mode</span>
-                {isV2Build && !supportsV220 && (
-                  <span className="muted-pill">Exclusive fullscreen · v2.2.0+</span>
-                )}
-              </span>
+              <span className="flat-row-title">Display Mode</span>
               <span className="flat-row-sub">
                 {isPortWatchLab
                   ? "Unlocked on PortWatch Lab presets — use Windowed on 21:9 / 32:9 ultrawide monitors to avoid 16:9 stretching."
                   : supportsV220
-                  ? "Choose Windowed, Borderless Windowed (frameless, 1:1 at the output resolution), Borderless Fullscreen, or Fullscreen (LARP_DISPLAY_MODE, syncs with F10)."
+                  ? "Windowed, Borderless Windowed (frameless, 1:1 at the output resolution), or Borderless Fullscreen (LARP_DISPLAY_MODE, syncs with F10)."
                   : isV2Build
-                  ? "Windowed, Borderless Windowed (needs a MiniXS build with it, otherwise starts windowed), or Borderless Fullscreen (true Fullscreen vs Borderless activates on MiniXS v2.2.0+)."
-                  : "Windowed or Borderless Fullscreen (true Fullscreen vs Borderless activates on MiniXS v2.2.0+)."}
+                  ? "Windowed, Borderless Windowed (needs a MiniXS build with it, otherwise starts windowed), or Borderless Fullscreen."
+                  : "Windowed or Borderless Fullscreen."}
               </span>
               {effectiveDisplayMode === "windowed" &&
                 windowedOutgrowsDisplay(outputHeight(settings, primaryDisplay), primaryDisplay) && (
@@ -1748,8 +1723,8 @@ export function SettingsView({
                 const mode = e.target.value as DisplayMode;
                 patch({
                   display_mode: mode,
-                  // Only the modes that cover the monitor count as legacy `fullscreen`.
-                  fullscreen: mode === "borderless" || mode === "fullscreen",
+                  // Only the mode that covers the monitor counts as legacy `fullscreen`.
+                  fullscreen: mode === "borderless",
                 });
               }}
             >
@@ -1758,9 +1733,6 @@ export function SettingsView({
                 <option value="borderless-windowed">Borderless Windowed</option>
               )}
               <option value="borderless">Borderless Fullscreen</option>
-              <option value="fullscreen">
-                {supportsV220 ? "Fullscreen" : "Fullscreen (Borderless on <v2.2.0)"}
-              </option>
             </select>
           </div>
 
