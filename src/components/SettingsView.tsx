@@ -5,6 +5,7 @@ import { ArrowRight, ChevronDown, ChevronRight, FolderOpen, Puzzle, RefreshCw, S
 import { ControlsKeybindsSection } from "./ControlsKeybindsSection";
 import { MemoryBudgetBar } from "./MemoryBudgetBar";
 import { resolveSelectedGpu } from "../utils/memoryEstimate";
+import { isLocalOrSourceVersion } from "../utils/buildVersion";
 import {
   CUSTOM_OUTPUT,
   OUTPUT_SIZE_GROUPS,
@@ -167,7 +168,7 @@ function isMiniViV2VersionTag(version: string | null): boolean {
 
 function versionSupportsXessFg(version: string | null): boolean {
   const raw = (version ?? "").trim().toLowerCase();
-  if (!raw || raw === "local" || raw.startsWith("source") || raw === "dev") return true;
+  if (!raw || isLocalOrSourceVersion(raw)) return true;
   const match = raw.match(/^v?(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/);
   if (!match) return false;
   const major = Number.parseInt(match[1], 10);
@@ -197,7 +198,7 @@ function versionSupportsSemverAtLeast(
   minPatch: number
 ): boolean {
   const raw = (version ?? "").trim().toLowerCase();
-  if (!raw || raw === "local" || raw.startsWith("source") || raw === "dev") return true;
+  if (!raw || isLocalOrSourceVersion(raw)) return true;
   const numericHead = raw.replace(/^v/, "").split(/[-+]/)[0] ?? "";
   const parts = numericHead.split(".").map((n) => Number.parseInt(n, 10));
   if (parts.length < 2 || !Number.isFinite(parts[0]) || !Number.isFinite(parts[1])) {
@@ -226,7 +227,7 @@ function versionSupportsV220Features(version: string | null): boolean {
 
 function versionSupportsF10TwoWaySync(version: string | null): boolean {
   const raw = (version ?? "").trim().toLowerCase();
-  if (!raw || raw === "local" || raw.startsWith("source") || raw === "dev") return true;
+  if (!raw || isLocalOrSourceVersion(raw)) return true;
   const match = raw.match(/^v?(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/);
   if (!match) return false;
   const major = Number.parseInt(match[1], 10);
@@ -495,7 +496,7 @@ export function SettingsView({
     if (isV2Build) return true;
     const raw = (activeBuildVersion ?? "").trim().toLowerCase();
     if (!raw) return true;
-    if (raw === "local" || raw.startsWith("source") || raw === "dev") return true;
+    if (isLocalOrSourceVersion(raw)) return true;
     const nums = raw
       .replace(/^v/, "")
       .split(/[.\-_]/)
@@ -1726,6 +1727,8 @@ export function SettingsView({
                   ? "Unlocked on PortWatch Lab presets — use Windowed on 21:9 / 32:9 ultrawide monitors to avoid 16:9 stretching."
                   : supportsV220
                   ? "Choose Windowed, Borderless Windowed (frameless, 1:1 at the output resolution), Borderless Fullscreen, or Fullscreen (LARP_DISPLAY_MODE, syncs with F10)."
+                  : isV2Build
+                  ? "Windowed, Borderless Windowed (needs a MiniXS build with it, otherwise starts windowed), or Borderless Fullscreen (true Fullscreen vs Borderless activates on MiniXS v2.2.0+)."
                   : "Windowed or Borderless Fullscreen (true Fullscreen vs Borderless activates on MiniXS v2.2.0+)."}
               </span>
               {effectiveDisplayMode === "windowed" &&
@@ -1751,7 +1754,7 @@ export function SettingsView({
               }}
             >
               <option value="windowed">Windowed</option>
-              {(supportsV220 || effectiveDisplayMode === "borderless-windowed") && (
+              {(isV2Build || effectiveDisplayMode === "borderless-windowed") && (
                 <option value="borderless-windowed">Borderless Windowed</option>
               )}
               <option value="borderless">Borderless Fullscreen</option>

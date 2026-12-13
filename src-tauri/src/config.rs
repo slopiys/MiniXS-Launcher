@@ -1132,6 +1132,13 @@ pub fn is_minivi_v2_version(version: Option<&str>) -> bool {
     false
 }
 
+/// Whether a lowercased build version names a build made from source rather than a release:
+/// `local` / `local-<sha>` (what [`crate::updater::register_local_build`] stores for an added
+/// exe), `dev`, or `source…`. Version checks treat these as the newest MiniXS.
+fn is_local_or_source_version(lower: &str) -> bool {
+    lower == "local" || lower.starts_with("local-") || lower == "dev" || lower.starts_with("source")
+}
+
 /// Returns `true` when `version` is MiniXS `v2.1.0` or newer (including `v2.1.0-rc.*`,
 /// `v2.1.0-test.*`, `v2.2+`, local/source builds, or `None` when no pre-2.1 build is pinned).
 /// MiniXS v2.1.0+ ships with built-in DXGI Auto Stream Budget and a live 4-stage VRAM governor,
@@ -1141,7 +1148,7 @@ pub fn is_minivi_v2_1_or_newer(version: Option<&str>) -> bool {
         return true;
     };
     let lower = raw.to_ascii_lowercase();
-    if lower == "local" || lower == "dev" || lower.starts_with("source") {
+    if is_local_or_source_version(&lower) {
         return true;
     }
     let stripped = lower.strip_prefix('v').unwrap_or(&lower);
@@ -1162,7 +1169,7 @@ fn is_minixs_semver_at_least(version: Option<&str>, min: (u32, u32, u32)) -> boo
         return true;
     };
     let lower = raw.to_ascii_lowercase();
-    if lower == "local" || lower == "dev" || lower.starts_with("source") {
+    if is_local_or_source_version(&lower) {
         return true;
     }
     let stripped = lower.strip_prefix('v').unwrap_or(&lower);
@@ -1216,7 +1223,7 @@ pub fn version_supports_hw_rt(version: &str) -> bool {
         return true;
     }
     let lower = trimmed.to_ascii_lowercase();
-    if lower == "local" || lower.starts_with("source") || lower == "dev" {
+    if is_local_or_source_version(&lower) {
         return true;
     }
     let cleaned = lower.trim_start_matches('v');
@@ -6730,13 +6737,47 @@ mod tests {
     }
 
     #[test]
+    fn added_local_exe_versions_count_as_newest() {
+        // `register_local_build` stores `local-<first 12 hex of the exe's SHA-256>`.
+        for version in ["local-3fa9c01b22de", "LOCAL-3FA9C01B22DE", "local", "dev", "source-main"] {
+            let v = Some(version);
+            assert!(is_minivi_v2_1_or_newer(v), "{version}");
+            assert!(is_minixs_v2_1_2_or_newer(v), "{version}");
+            assert!(is_minixs_v2_1_3_or_newer(v), "{version}");
+            assert!(is_minixs_v2_2_0_or_newer(v), "{version}");
+            assert!(version_supports_hw_rt(version), "{version}");
+        }
+        // Only the exact `local` / `local-` forms, not any word starting with "local".
+        assert!(!is_minixs_v2_2_0_or_newer(Some("localized-v2.1.0")));
+
+        // A v2 local build gets the v2.2.0+ launch arguments.
+        let mut s = LaunchSettings::default();
+        s.display_mode = "fullscreen".to_owned();
+        s.fullscreen = true;
+        s.lds_meet_all = true;
+        let args = build_play_args_for_build_version(
+            Path::new(r"C:\Game"),
+            &s,
+            "VICTORY_",
+            true,
+            Some("local-3fa9c01b22de"),
+        );
+        assert!(args
+            .windows(2)
+            .any(|w| w == ["--set", "LARP_DISPLAY_MODE=fullscreen"]));
+        assert!(args
+            .windows(2)
+            .any(|w| w == ["--set", "LARP_LDS_MEET_ALL=1"]));
+    }
+
+    #[test]
     fn borderless_windowed_is_sent_as_its_own_mode() {
         let mut s = LaunchSettings::default();
         s.display_mode = "borderless-windowed".to_owned();
         s.fullscreen = false;
         assert_eq!(effective_display_mode(&s), "borderless-windowed");
 
-        for version in ["v2.2.0-rc.7", "local", "v2.1.3-rc.1"] {
+        for version in ["v2.2.0-rc.7", "local-3fa9c01b22de", "v2.1.3-rc.1"] {
             let args = build_play_args_for_build_version(
                 Path::new(r"C:\Game"),
                 &s,

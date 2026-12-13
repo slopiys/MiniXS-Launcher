@@ -1,5 +1,6 @@
 import type { GpuAdapterInfo, HardwareInfo, LaunchSettings } from "../types/launcher";
 import { parseOutputSize } from "./outputPreset.ts";
+import { isLocalOrSourceVersion } from "./buildVersion.ts";
 
 export type BudgetSeverity = "ok" | "warn" | "err";
 export type ResolutionBucket = "720p" | "900p" | "1080p" | "1440p" | "4k";
@@ -152,7 +153,7 @@ function resolveResolutionBucket(
 
 function isMoonshotV22Build(version?: string | null): boolean {
   const raw = (version ?? "").trim().toLowerCase();
-  if (!raw || raw === "local" || raw.startsWith("source") || raw === "dev") {
+  if (!raw || isLocalOrSourceVersion(raw)) {
     return true;
   }
   const head = raw.replace(/^v/, "").split(/[-+]/)[0] ?? "";
