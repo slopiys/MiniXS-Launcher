@@ -477,3 +477,16 @@ test("Manual VRAM override fixes Linux APU reporting 2 GiB instead of 16 GiB BIO
   assert.equal(overrideEst.vramSeverity, "ok");
   assert.equal(overrideEst.showSub10GbGuidance, false);
 });
+
+test("a custom Series X output size is bucketed by its height", () => {
+  const bucket = (resolution: string) =>
+    estimateMemoryBudget({
+      settings: makeSettings({ console_profile: "series-x", resolution }),
+      hardware: makeHardware(12, 32),
+    }).resolutionBucket;
+  assert.equal(bucket("1920x1080"), "1080p");
+  assert.equal(bucket("2560x1440"), "1440p");
+  assert.equal(bucket("5120x1440"), "1440p");
+  assert.equal(bucket("3840x2160"), "4k");
+  assert.equal(bucket("2560x1600"), "1440p");
+});

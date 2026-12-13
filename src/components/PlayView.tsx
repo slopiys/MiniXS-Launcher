@@ -64,6 +64,7 @@ import type {
   SourceBuildProgress,
   SourceCommitInfo,
 } from "../types/launcher";
+import { outputPresetLabel } from "../utils/outputPreset";
 
 interface PlayViewProps {
   hardware: HardwareInfo;
@@ -524,15 +525,7 @@ export function PlayView({
       ? s.series_s_res === "native"
         ? "Series S (Native)"
         : `Series S (${s.series_s_res}p)`
-      : `Series X (${
-          s.resolution === "native"
-            ? "Native"
-            : s.resolution === "1080to1440"
-            ? "1080p->1440p"
-            : s.resolution === "4k"
-            ? "4K"
-            : "1440p"
-        })`,
+      : `Series X (${outputPresetLabel(s.resolution)})`,
     s.upscaler === "dlss"
       ? `DLSS ${s.dlss_mode}`
       : s.upscaler === "fsr"

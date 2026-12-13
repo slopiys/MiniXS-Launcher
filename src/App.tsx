@@ -59,6 +59,7 @@ import type {
   SourceCommitInfo,
   TelemetryPreview,
 } from "./types/launcher";
+import { outputPresetLabel, parseOutputSize } from "./utils/outputPreset";
 
 export default function App() {
   const [state, setState] = useState<BootstrapState | null>(null);
@@ -1173,7 +1174,8 @@ export default function App() {
           (hw ?? state.hardware).gpu.vram_mb > 0 && (hw ?? state.hardware).gpu.vram_mb <= 6656;
         const isAbove1080p =
           (s.console_profile !== "series-s" &&
-            ["1440", "4k", "1080to1440", "native"].includes(s.resolution)) ||
+            (["1440", "4k", "1080to1440", "native"].includes(s.resolution) ||
+              (parseOutputSize(s.resolution)?.height ?? 0) > 1080)) ||
           (s.console_profile === "series-s" && ["1440", "4k"].includes(s.series_s_res));
         if (is6GbCard && (!isRtOff || isAbove1080p)) {
           setGuardrailModal("vram6gb");
@@ -1194,7 +1196,7 @@ export default function App() {
       const resLabel =
         s.console_profile === "series-s"
           ? `Series S ${s.series_s_res}p`
-          : `Series X ${s.resolution === "native" ? "Native" : s.resolution}`;
+          : `Series X ${outputPresetLabel(s.resolution)}`;
       const rtLabel = s.ray_tracing_mode === "hw" ? "HW RT On" : "RT Off";
       showToast(
         `Auto-Tuned for ${(hw ?? state.hardware).gpu.name}: ${resLabel}, ${rtLabel}, Auto Stream Budget.`

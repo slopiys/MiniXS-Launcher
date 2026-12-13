@@ -2601,7 +2601,9 @@ fn format_resolution_label(settings: &LaunchSettings) -> String {
         match settings.resolution.as_str() {
             "4k" => "4K (3840x2160)".to_owned(),
             "1080to1440" => "1080to1440".to_owned(),
-            _ => "1440p (2560x1440)".to_owned(),
+            other => crate::config::custom_output_size(other)
+                .map(|size| format!("Custom ({size})"))
+                .unwrap_or_else(|| "1440p (2560x1440)".to_owned()),
         }
     }
 }

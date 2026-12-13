@@ -366,11 +366,7 @@ fn format_res_slug(cfg: &LauncherConfig) -> String {
     if s.console_profile == "series-s" {
         format!("{}p", s.series_s_res.trim())
     } else {
-        match s.resolution.as_str() {
-            "4k" => "4k".to_owned(),
-            "1080to1440" => "1080to1440".to_owned(),
-            _ => "1440p".to_owned(),
-        }
+        crate::config::series_x_res_slug(&s.resolution)
     }
 }
 
@@ -2705,11 +2701,7 @@ pub fn extract_lab_run_metadata(
     let res = if s.console_profile == "series-s" {
         format!("{}p", s.series_s_res.trim())
     } else {
-        match s.resolution.as_str() {
-            "4k" => "4k".to_owned(),
-            "1080to1440" => "1080to1440".to_owned(),
-            _ => "1440p".to_owned(),
-        }
+        crate::config::series_x_res_slug(&s.resolution)
     };
     let upscaler = match s.upscaler.as_str() {
         "dlss" => format!("dlss-{}", s.dlss_mode),

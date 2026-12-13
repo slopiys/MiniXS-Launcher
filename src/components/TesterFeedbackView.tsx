@@ -50,6 +50,7 @@ import type {
   TesterReportSummary,
   TesterVerifyCommandResult,
 } from "../types/launcher";
+import { outputPresetLabel } from "../utils/outputPreset";
 
 interface TesterFeedbackViewProps {
   testerName: string | null;
@@ -148,11 +149,7 @@ function effectiveResLabel(settings: LaunchSettings): string {
   if (settings.console_profile === "series-s") {
     return `${settings.series_s_res}p`;
   }
-  return settings.resolution === "4k"
-    ? "4K"
-    : settings.resolution === "1080to1440"
-    ? "1080→1440p"
-    : "1440p";
+  return settings.resolution === "1080to1440" ? "1080→1440p" : outputPresetLabel(settings.resolution);
 }
 
 function statusClassName(status: string): string {

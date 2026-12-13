@@ -1,9 +1,23 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { primaryMonitor } from "@tauri-apps/api/window";
 import { ArrowRight, ChevronDown, ChevronRight, FolderOpen, Puzzle, RefreshCw, Save, Trash2, X } from "lucide-react";
 
 import { ControlsKeybindsSection } from "./ControlsKeybindsSection";
 import { MemoryBudgetBar } from "./MemoryBudgetBar";
 import { resolveSelectedGpu } from "../utils/memoryEstimate";
+import {
+  CUSTOM_OUTPUT,
+  OUTPUT_SIZE_GROUPS,
+  defaultCustomOutput,
+  isCustomOutput,
+  isKnownOutputSize,
+  normalizeOutputSize,
+  nativeOptionLabel,
+  outputHeight,
+  outputPresetLabel,
+  outputSizeOptionLabel,
+  windowedOutgrowsDisplay,
+} from "../utils/outputPreset";
 
 import type {
   EnvOverride,
@@ -428,6 +442,27 @@ export function SettingsView({
       : "off";
 
   const isV2Build = Boolean(activeBuildIsV2) || isMiniViV2VersionTag(activeBuildVersion);
+  // Series X Output Preset: a custom resolution is kept as `WxH` in `resolution`.
+  const outputIsCustom = isCustomOutput(settings.resolution);
+  const customOutput = normalizeOutputSize(settings.resolution) ?? settings.resolution;
+  // The primary display's resolution in physical pixels (what `--res native` picks), falling back
+  // to the screen the launcher is on when Tauri cannot say.
+  const [primaryDisplay, setPrimaryDisplay] = useState<{ width: number; height: number } | null>(() => {
+    if (typeof window === "undefined" || !window.screen?.width) return null;
+    const dpr = window.devicePixelRatio || 1;
+    return { width: Math.round(window.screen.width * dpr), height: Math.round(window.screen.height * dpr) };
+  });
+  useEffect(() => {
+    let live = true;
+    primaryMonitor()
+      .then((m) => {
+        if (live && m) setPrimaryDisplay({ width: m.size.width, height: m.size.height });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
   const supportsV212 = isV2Build && versionSupportsV212Features(activeBuildVersion);
   const supportsV213 = isV2Build && versionSupportsV213Features(activeBuildVersion);
   const supportsV220 = isV2Build && versionSupportsV220Features(activeBuildVersion);
@@ -597,7 +632,7 @@ export function SettingsView({
     } else if (!settings.resolution || settings.resolution === "native") {
       parts.push("--res", isV2Build ? "native" : "1440");
     } else {
-      parts.push("--res", settings.resolution);
+      parts.push("--res", normalizeOutputSize(settings.resolution) ?? settings.resolution);
     }
     parts.push("--dlss", settings.upscaler === "dlss" ? settings.dlss_mode : "off");
     if (settings.frame_gen !== "off") {
@@ -845,13 +880,7 @@ export function SettingsView({
         ? settings.series_s_res === "native"
           ? "Native"
           : `${settings.series_s_res}p`
-        : settings.resolution === "native"
-        ? "Native"
-        : settings.resolution === "4k"
-        ? "4K"
-        : settings.resolution === "1080to1440"
-        ? "1080p->1440p"
-        : `${settings.resolution}p`;
+        : outputPresetLabel(settings.resolution);
     const upscalerPart =
       settings.upscaler === "dlss"
         ? `DLSS ${settings.dlss_mode.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}`
@@ -1246,26 +1275,40 @@ export function SettingsView({
           {settings.console_profile === "series-x" ? (
             <div className="flat-row">
               <div className="flat-row-main">
-                <span className="flat-row-title">Output Resolution</span>
+                <span className="flat-row-title">Output Preset</span>
                 <span className="flat-row-sub">
                   {isV2Build
-                    ? "Native / Desktop passes --res native so MiniXS detects your primary monitor resolution automatically (e.g. 3440x1440 / 5120x1440) without clamping to 16:9 or 4K."
+                    ? (
+                      <>
+                        Native / Desktop matches your primary monitor's resolution, ultrawide included (e.g. 3440x1440 /
+                        5120x1440).
+                        <br />
+                        Custom lets you pick an exact resolution.
+                      </>
+                    )
                     : "Native 1440p, 1080p upscaled to 1440p, or stock 4K."}
                 </span>
               </div>
               <select
                 className="select"
-                value={settings.resolution}
-                onChange={(e) => patch({ resolution: e.target.value })}
+                value={outputIsCustom ? CUSTOM_OUTPUT : settings.resolution}
+                onChange={(e) => {
+                  if (e.target.value === CUSTOM_OUTPUT) {
+                    patch({ resolution: defaultCustomOutput(primaryDisplay) });
+                  } else {
+                    patch({ resolution: e.target.value });
+                  }
+                }}
               >
                 <option value="native">
                   {isV2Build
-                    ? "Native / Desktop (Ultrawide safe)"
+                    ? nativeOptionLabel(primaryDisplay)
                     : "Native / Desktop (1440p on v1)"}
                 </option>
                 <option value="1080to1440">1080p -&gt; 1440p (16:9)</option>
                 <option value="1440">1440p (2560x1440, 16:9)</option>
                 <option value="4k">4K (3840x2160, 16:9)</option>
+                {(isV2Build || outputIsCustom) && <option value={CUSTOM_OUTPUT}>Custom…</option>}
               </select>
             </div>
           ) : (
@@ -1276,7 +1319,7 @@ export function SettingsView({
                 </span>
                 <span className="flat-row-sub">
                   {isV2Build
-                    ? "Choose Native / Desktop for ultrawide (passes --res native), or 1080p / 900p / 720p."
+                    ? "Choose Native / Desktop to match your monitor (ultrawide included), or 1080p / 900p / 720p."
                     : "Paired with DLSS mode when DLSS is enabled."}
                 </span>
               </div>
@@ -1286,7 +1329,7 @@ export function SettingsView({
                 onChange={(e) => patch({ series_s_res: e.target.value })}
               >
                 {isV2Build && (
-                  <option value="native">Native / Desktop (Ultrawide safe)</option>
+                  <option value="native">{nativeOptionLabel(primaryDisplay)}</option>
                 )}
                 <option value="1080">{isV2Build ? "1080p" : "1080p (DLAA)"}</option>
                 <option value="900">900p</option>
@@ -1301,6 +1344,41 @@ export function SettingsView({
                     {isV2Build ? "540p (v1 only -> 720p)" : "540p (Performance)"}
                   </option>
                 )}
+              </select>
+            </div>
+          )}
+
+          {settings.console_profile === "series-x" && outputIsCustom && (
+            <div className="flat-row">
+              <div className="flat-row-main">
+                <span className="flat-row-title">Custom Output Resolution</span>
+                {isKnownOutputSize(settings.resolution) ? (
+                  <span className="flat-row-sub">
+                    The game renders and shows exactly this resolution, whatever your display's size.
+                  </span>
+                ) : (
+                  <span className="flat-row-sub" style={{ color: "var(--warn)" }}>
+                    The game doesn't support {customOutput} and won't start with it. Pick one of the
+                    listed resolutions.
+                  </span>
+                )}
+              </div>
+              <select
+                className="select mono"
+                aria-label="Custom output resolution"
+                value={customOutput}
+                onChange={(e) => patch({ resolution: e.target.value })}
+              >
+                {!isKnownOutputSize(customOutput) && <option value={customOutput}>{customOutput}</option>}
+                {OUTPUT_SIZE_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.sizes.map((size) => (
+                      <option key={size} value={size}>
+                        {outputSizeOptionLabel(size)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
               </select>
             </div>
           )}
@@ -1636,6 +1714,14 @@ export function SettingsView({
                   ? "Choose Windowed, Borderless Windowed, or Fullscreen (LARP_DISPLAY_MODE, syncs with F10)."
                   : "Windowed or Borderless Fullscreen (true Fullscreen vs Borderless activates on MiniXS v2.2.0+)."}
               </span>
+              {effectiveDisplayMode === "windowed" &&
+                windowedOutgrowsDisplay(outputHeight(settings, primaryDisplay), primaryDisplay) && (
+                  <span className="flat-row-sub" style={{ marginTop: 4, color: "var(--warn)" }}>
+                    The output is as tall as your monitor or taller. In Windowed mode the title bar
+                    pushes the window past the edge of the screen, and resizing the window scales the
+                    picture and loses pixel-perfect detail. Use Borderless Windowed to see it 1:1.
+                  </span>
+                )}
             </div>
             <select
               aria-label="Display mode"

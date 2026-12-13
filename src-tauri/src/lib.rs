@@ -3059,11 +3059,7 @@ async fn share_performance_log(
     let default_res = if cfg.launch_settings.console_profile == "series-s" {
         format!("{}p", cfg.launch_settings.series_s_res.trim())
     } else {
-        match cfg.launch_settings.resolution.as_str() {
-            "4k" => "4k".to_owned(),
-            "1080to1440" => "1080to1440".to_owned(),
-            _ => "1440p".to_owned(),
-        }
+        crate::config::series_x_res_slug(&cfg.launch_settings.resolution)
     };
     let default_minivi = cfg
         .active_build()
@@ -3075,11 +3071,7 @@ async fn share_performance_log(
         let res = if run.settings.console_profile == "series-s" {
             format!("{}p", run.settings.series_s_res.trim())
         } else {
-            match run.settings.resolution.as_str() {
-                "4k" => "4k".to_owned(),
-                "1080to1440" => "1080to1440".to_owned(),
-                _ => "1440p".to_owned(),
-            }
+            crate::config::series_x_res_slug(&run.settings.resolution)
         };
         let duration_secs = run
             .performance

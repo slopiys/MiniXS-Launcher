@@ -1,4 +1,5 @@
 import type { GpuAdapterInfo, HardwareInfo, LaunchSettings } from "../types/launcher";
+import { parseOutputSize } from "./outputPreset.ts";
 
 export type BudgetSeverity = "ok" | "warn" | "err";
 export type ResolutionBucket = "720p" | "900p" | "1080p" | "1440p" | "4k";
@@ -112,6 +113,11 @@ function resolveResolutionBucket(
     }
   }
 
+  // A custom `WxH` output is bucketed by its height, as `native` is by the display's.
+  const custom = parseOutputSize(settings.resolution);
+  if (custom) {
+    return custom.height >= 2160 ? "4k" : custom.height >= 1440 ? "1440p" : "1080p";
+  }
   const raw = (settings.resolution ?? "1440").trim().toLowerCase();
   switch (raw) {
     case "720":

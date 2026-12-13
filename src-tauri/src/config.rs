@@ -2285,11 +2285,13 @@ pub fn apply_f10_sync_changes(
                         "2560x1440" | "1440" | "1440p" => Some("1440"),
                         "1920x1080" | "1080" | "1080p" => Some("1080"),
                         "default" | "native" => Some("native"),
-                        _ => None, // Leave unknown custom ultrawide WxH untouched
+                        _ => None,
                     };
-                    if let Some(res) = mapped {
+                    // Any other `WxH` is kept as a custom Output Preset size (`--res WxH`).
+                    let custom = mapped.is_none().then(|| custom_output_size(&v)).flatten();
+                    if let Some(res) = mapped.map(str::to_owned).or(custom) {
                         if settings.resolution != res {
-                            settings.resolution = res.to_owned();
+                            settings.resolution = res;
                             changed_keys.push("resolution".to_owned());
                         }
                     }
@@ -3723,6 +3725,24 @@ pub fn build_play_args_with_prefix(
     build_play_args_for_build(title_exe, settings, prefix, false)
 }
 
+/// A custom Series X output size, normalized to `WxH`, when `raw` is one (`5120X1440`,
+/// ` 3440 x 1440 `). Stored as-is in `LaunchSettings::resolution` and passed as `--res WxH`.
+pub fn custom_output_size(raw: &str) -> Option<String> {
+    let (w, h) = raw.trim().split_once(['x', 'X', '×'])?;
+    let (w, h) = (w.trim().parse::<u32>().ok()?, h.trim().parse::<u32>().ok()?);
+    (w > 0 && h > 0).then(|| format!("{w}x{h}"))
+}
+
+/// Short Series X resolution slug for reports and telemetry: `4k`, `1080to1440`, a custom
+/// `WxH`, or `1440p` for the other presets.
+pub fn series_x_res_slug(resolution: &str) -> String {
+    match resolution {
+        "4k" => "4k".to_owned(),
+        "1080to1440" => "1080to1440".to_owned(),
+        other => custom_output_size(other).unwrap_or_else(|| "1440p".to_owned()),
+    }
+}
+
 /// Translates `LaunchSettings` into exact `MiniVI.exe play` CLI arguments for either a MiniVI v1
 /// or MiniVI v2.0 (`larp` base) build.
 pub fn build_play_args_for_build(
@@ -3773,7 +3793,7 @@ pub fn build_play_args_for_build_version(
             // to the monitor's native size (e.g. 3440x1440) instead of defaulting Series X to 4K.
             args.push(if is_v2_build { "native" } else { "1440" }.to_owned());
         } else {
-            args.push(res.to_owned());
+            args.push(custom_output_size(res).unwrap_or_else(|| res.to_owned()));
         }
     }
 
@@ -4555,6 +4575,44 @@ mod tests {
         assert!(is_shader_cache_cold_for_build(&manifest_home, &s, Some("sha-ccc"), &[]));
         std::fs::write(manifest_cache.join("warm-manifest-v1.bin"), b"MANIFEST").unwrap();
         assert!(!is_shader_cache_cold_for_build(&manifest_home, &s, Some("sha-ccc"), &[]));
+    }
+
+    #[test]
+    fn custom_output_size_passes_its_exact_wxh_as_res() {
+        let mut s = LaunchSettings::default();
+        s.console_profile = "series-x".to_owned();
+        s.resolution = " 5120X1440 ".to_owned();
+        let args = build_play_args_for_build(
+            Path::new(r"D:\Title\sample_title.exe"),
+            &s,
+            "VICTORY_",
+            true,
+        );
+        assert!(args.windows(2).any(|w| w == ["--res", "5120x1440"]));
+
+        assert_eq!(custom_output_size("2560x1440").as_deref(), Some("2560x1440"));
+        assert_eq!(custom_output_size(" 3440 x 1440 ").as_deref(), Some("3440x1440"));
+        assert_eq!(custom_output_size("1440"), None);
+        assert_eq!(custom_output_size("0x1440"), None);
+        assert_eq!(series_x_res_slug("5120x1440"), "5120x1440");
+        assert_eq!(series_x_res_slug("4k"), "4k");
+        assert_eq!(series_x_res_slug("native"), "1440p");
+    }
+
+    #[test]
+    fn f10_sync_keeps_an_unlisted_series_x_size_as_a_custom_output() {
+        let mut s = LaunchSettings::default();
+        s.console_profile = "series-x".to_owned();
+        s.resolution = "1440".to_owned();
+        let mut changes = std::collections::BTreeMap::new();
+        changes.insert("resolution".to_owned(), "5120x1440".to_owned());
+        assert_eq!(apply_f10_sync_changes(&mut s, &changes), vec!["resolution".to_owned()]);
+        assert_eq!(s.resolution, "5120x1440");
+
+        // Named sizes still map to their presets.
+        changes.insert("resolution".to_owned(), "3840x2160".to_owned());
+        apply_f10_sync_changes(&mut s, &changes);
+        assert_eq!(s.resolution, "4k");
     }
 
     #[test]
